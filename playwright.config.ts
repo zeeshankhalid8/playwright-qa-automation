@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { defineConfig, devices } from '@playwright/test';
 import { env } from 'node:process';
 
@@ -19,13 +20,19 @@ export default defineConfig({
 
   reporter: [
     ['list'],
-    ['html', {
-      open: 'never',
-      outputFolder: 'playwright-report',
-    }],
-    ['junit', {
-      outputFile: 'test-results/results.xml',
-    }],
+    [
+      'html',
+      {
+        open: 'never',
+        outputFolder: 'playwright-report',
+      },
+    ],
+    [
+      'junit',
+      {
+        outputFile: 'test-results/results.xml',
+      },
+    ],
   ],
 
   use: {
@@ -43,15 +50,22 @@ export default defineConfig({
 
   projects: [
     {
+      name: 'api',
+      testMatch: '**/api/**/*.spec.ts',
+    },
+    {
       name: 'chromium',
+      testMatch: '**/ui/**/*.spec.ts',
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'firefox',
+      testMatch: '**/ui/**/*.spec.ts',
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'webkit',
+      testMatch: '**/ui/**/*.spec.ts',
       use: { ...devices['Desktop Safari'] },
     },
   ],
