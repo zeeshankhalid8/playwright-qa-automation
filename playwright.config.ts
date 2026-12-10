@@ -18,6 +18,8 @@ if (!baseURL) {
   );
 }
 
+const apiBaseURL = env.API_BASE_URL || baseURL;
+
 export default defineConfig({
   testDir: './tests',
 
@@ -66,6 +68,7 @@ export default defineConfig({
     {
       name: 'api',
       testMatch: '**/api/**/*.spec.ts',
+      use: { baseURL: apiBaseURL },
     },
     {
       name: 'chromium',

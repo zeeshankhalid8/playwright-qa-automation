@@ -4,6 +4,7 @@ import {
   type APIRequestContext,
 } from '@playwright/test';
 import { env } from 'node:process';
+import { runApiCleanups } from './api-cleanup';
 
 type Fixtures = {
   authenticatedRequest: APIRequestContext;
@@ -36,22 +37,10 @@ export const test = base.extend<Fixtures>({
   },
   registerApiCleanup: async ({ authenticatedRequest }, use) => {
     const cleanups: Array<(api: APIRequestContext) => Promise<void>> = [];
-    await use((cleanup) => cleanups.push(cleanup));
-
-    const errors: unknown[] = [];
-    for (const cleanup of cleanups.reverse()) {
-      try {
-        await cleanup(authenticatedRequest);
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-
-    if (errors.length > 0) {
-      throw new AggregateError(
-        errors,
-        'One or more test cleanup actions failed.',
-      );
+    try {
+      await use((cleanup) => cleanups.push(cleanup));
+    } finally {
+      await runApiCleanups(cleanups, authenticatedRequest);
     }
   },
 });

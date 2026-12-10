@@ -44,12 +44,22 @@ the workflow or repository variables. Shell and CI variables take precedence
 over values loaded from `.env`. If a selected environment has no URL configured,
 Playwright exits with an explicit configuration error.
 
+If the API is hosted separately from the UI, set `API_BASE_URL`; otherwise API
+tests inherit the selected `baseURL`.
+
+```dotenv
+BASE_URL_QA=https://qa.example.com
+API_BASE_URL=https://api.qa.example.com
+```
+
 The sample tests expect the Playwright documentation's title, “Get started”
 link, and Installation heading. If you point `BASE_URL` at another application,
 update those sample assertions to match that application's expected behavior.
 
-`API_TOKEN` is optional and is only required by tests that use the authenticated
-API fixture. Set it in your ignored local `.env`, or store it as a GitHub Actions
+`API_TOKEN` is only required when a test uses `authenticatedRequest` or
+`registerApiCleanup` from the API fixture. `registerApiCleanup` depends on the
+authenticated request fixture to keep the request context alive during cleanup.
+Set the token in your ignored local `.env`, or store it as a GitHub Actions
 secret named `API_TOKEN`. Never put credentials in `.env.example` or commit
 them.
 
@@ -73,6 +83,48 @@ On Linux, if browser system dependencies are missing, install them with:
 npx playwright install --with-deps
 ```
 
+## Add your first test
+
+Create UI specs in `tests/ui/<feature>.spec.ts` and API specs in
+`tests/api/<feature>.spec.ts`. Playwright discovers files ending in
+`.spec.ts`. Replace the example paths and expected content with your
+application's real behavior.
+
+Tag only representative, fast checks with `@smoke`; the pull-request job runs
+tagged API checks and Chromium UI checks. Untagged tests still run in the full
+suite on pushes to `main` and manual workflow dispatch.
+
+```ts
+import { expect, test } from '@playwright/test';
+
+test('important page is available', { tag: '@smoke' }, async ({ page }) => {
+  await page.goto('/important-page');
+  await expect(
+    page.getByRole('heading', { name: 'Important page' }),
+  ).toBeVisible();
+});
+```
+
+For an API smoke check, add a spec under `tests/api/` and use the built-in
+`request` fixture, which uses `API_BASE_URL` when configured:
+
+```ts
+import { expect, test } from '@playwright/test';
+
+test('health endpoint responds', { tag: '@smoke' }, async ({ request }) => {
+  const response = await request.get('/api/health');
+  expect(response.status()).toBe(200);
+});
+```
+
+Replace `/api/health` and the expected response with the target application's
+actual API contract.
+
+For authenticated API tests, import `test` and `expect` from
+`../fixtures/api.fixture` and use the `authenticatedRequest` fixture. It sends
+`API_TOKEN` as a Bearer token. Use the built-in `request` fixture for APIs that
+do not require authentication.
+
 ## Quality checks and reports
 
 ```sh
@@ -84,16 +136,39 @@ npm run typecheck        # Run the TypeScript compiler without emitting files
 npm run report           # Open the latest HTML report
 ```
 
-Pull requests targeting `main` run code quality checks and the API/Chromium
-smoke tests. Pushes to `main` and manual workflow dispatch run the complete
-Chromium, Firefox, and WebKit suite. Configure optional GitHub repository
-variables named `TARGET_ENV`, `BASE_URL`, and `BASE_URL_<ENVIRONMENT>` to select
-the target; unset variables use the development default. Both workflows upload
-HTML reports, JUnit results, and available failure evidence to artifacts.
+Pull requests targeting `main` run code quality checks and the small API/Chromium
+smoke set. Pushes to `main` and manual workflow dispatch run the full
+Chromium/Firefox/WebKit suite. Configure optional GitHub repository variables
+named `TARGET_ENV`, `BASE_URL`, `BASE_URL_<ENVIRONMENT>`, and `API_BASE_URL` to
+select the target; unset URL variables use the development default or API
+fallback. JUnit results are published as workflow check annotations as well as
+uploaded with the HTML report and failure evidence.
+JUnit check annotations are skipped for pull requests from forks because those
+workflows do not receive a write-enabled token; the XML remains in the uploaded
+test-results artifact.
 
 Playwright writes the HTML report to `playwright-report/` and JUnit results to
 `test-results/results.xml`. Failure screenshots, videos, and traces are also
-retained for diagnosis.
+retained for diagnosis. Workflow artifacts are retained for 7 days. Their
+access follows the repository and workflow-run permissions; check repository
+visibility and access settings before running tests with sensitive data.
+Prefer synthetic test accounts and data, and never print tokens or include
+credentials in test data. Traces and screenshots can contain page content and
+request details, so review them before sharing.
+
+## Troubleshooting
+
+- **Browser executable missing:** run `npx playwright install`; on Linux, use
+  `npx playwright install --with-deps`.
+- **Base URL configuration error:** check that `TARGET_ENV` is one of
+  `development`, `qa`, `staging`, or `production`, and that its matching
+  `BASE_URL_<ENVIRONMENT>` is set. `BASE_URL` can override it for one run.
+  `API_BASE_URL` is optional and falls back to the selected UI base URL.
+- **`API_TOKEN` required:** set it in your ignored local `.env` or as a GitHub
+  Actions secret. Tests using `registerApiCleanup` need it too because that
+  fixture keeps the authenticated API context alive while cleanup runs.
+- **Test failure:** inspect the HTML report and trace in `playwright-report/`
+  or download the workflow's test-results artifact.
 
 ## Test conventions
 
@@ -104,21 +179,24 @@ retained for diagnosis.
   configured `baseURL`; replace it with assertions for the target application's
   actual API endpoints as those become available.
 - Use `tests/fixtures/api.fixture.ts` for optional Bearer-token authentication
-  and cleanup registration in authenticated API specs. Register cleanup
-  immediately after creating data; callbacks run in reverse order after the
-  test, and cleanup errors fail the test. For example:
+  and cleanup registration in authenticated API specs. Both
+  `authenticatedRequest` and `registerApiCleanup` require `API_TOKEN`. Register
+  cleanup immediately after extracting the created resource ID and before
+  further assertions; callbacks run in reverse order after the test, and
+  cleanup errors fail the test. For example:
 
   ```ts
   const created = await authenticatedRequest.post('/api/items', {
     data: { name: 'temporary item' },
   });
-  expect(created.ok()).toBe(true);
   const { id } = (await created.json()) as { id: string };
 
   registerApiCleanup(async (api) => {
     const response = await api.delete(`/api/items/${id}`);
     expect(response.ok()).toBe(true);
   });
+
+  expect(created.status()).toBe(201);
   ```
 - Prefer user-facing locators such as `getByRole`.
 - Use Playwright web-first assertions, which retry until they pass or time out.

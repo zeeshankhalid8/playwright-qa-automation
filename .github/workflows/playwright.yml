@@ -19,6 +19,7 @@ env:
   BASE_URL_QA: ${{ vars.BASE_URL_QA }}
   BASE_URL_STAGING: ${{ vars.BASE_URL_STAGING }}
   BASE_URL_PRODUCTION: ${{ vars.BASE_URL_PRODUCTION }}
+  API_BASE_URL: ${{ vars.API_BASE_URL }}
 
 jobs:
   quality:
@@ -54,8 +55,10 @@ jobs:
     needs: quality
     timeout-minutes: 20
     runs-on: ubuntu-latest
-    env:
-      API_TOKEN: ${{ secrets.API_TOKEN }}
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: read
 
     steps:
       - name: Checkout repository
@@ -74,7 +77,19 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run API and Chromium smoke tests
+        id: smoke-tests
+        env:
+          API_TOKEN: ${{ secrets.API_TOKEN }}
         run: npm run test:smoke
+
+      - name: Publish JUnit results
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && steps.smoke-tests.outcome != 'skipped' }}
+        uses: dorny/test-reporter@v2
+        with:
+          name: Playwright smoke tests
+          path: test-results/results.xml
+          reporter: java-junit
+          fail-on-error: "true"
 
       - name: Upload HTML report
         if: ${{ !cancelled() }}
@@ -82,7 +97,7 @@ jobs:
         with:
           name: playwright-smoke-report
           path: playwright-report/
-          retention-days: 30
+          retention-days: 7
 
       - name: Upload test results and failure evidence
         if: ${{ !cancelled() }}
@@ -90,7 +105,7 @@ jobs:
         with:
           name: smoke-test-results
           path: test-results/
-          retention-days: 30
+          retention-days: 7
 
   full:
     name: Full cross-browser suite
@@ -98,8 +113,10 @@ jobs:
     needs: quality
     timeout-minutes: 30
     runs-on: ubuntu-latest
-    env:
-      API_TOKEN: ${{ secrets.API_TOKEN }}
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: read
 
     steps:
       - name: Checkout repository
@@ -118,7 +135,19 @@ jobs:
         run: npx playwright install --with-deps
 
       - name: Run full test suite
+        id: full-tests
+        env:
+          API_TOKEN: ${{ secrets.API_TOKEN }}
         run: npm run test:full
+
+      - name: Publish JUnit results
+        if: ${{ !cancelled() && steps.full-tests.outcome != 'skipped' }}
+        uses: dorny/test-reporter@v2
+        with:
+          name: Playwright full suite
+          path: test-results/results.xml
+          reporter: java-junit
+          fail-on-error: "true"
 
       - name: Upload HTML report
         if: ${{ !cancelled() }}
@@ -126,7 +155,7 @@ jobs:
         with:
           name: playwright-full-report
           path: playwright-report/
-          retention-days: 30
+          retention-days: 7
 
       - name: Upload test results and failure evidence
         if: ${{ !cancelled() }}
@@ -134,4 +163,4 @@ jobs:
         with:
           name: full-test-results
           path: test-results/
-          retention-days: 30
+          retention-days: 7
