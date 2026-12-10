@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-test('homepage title includes Playwright', async ({ page }) => {
+test('homepage title includes Playwright', { tag: '@smoke' }, async ({
+  page,
+}) => {
   await page.goto('/', { waitUntil: 'commit' });
 
   await expect(page).toHaveTitle(/Playwright/);

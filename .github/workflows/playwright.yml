@@ -12,9 +12,17 @@ on:
 permissions:
   contents: read
 
+env:
+  TARGET_ENV: ${{ vars.TARGET_ENV || 'development' }}
+  BASE_URL: ${{ vars.BASE_URL }}
+  BASE_URL_DEVELOPMENT: ${{ vars.BASE_URL_DEVELOPMENT || 'https://playwright.dev' }}
+  BASE_URL_QA: ${{ vars.BASE_URL_QA }}
+  BASE_URL_STAGING: ${{ vars.BASE_URL_STAGING }}
+  BASE_URL_PRODUCTION: ${{ vars.BASE_URL_PRODUCTION }}
+
 jobs:
-  test:
-    name: Playwright Test Suite
+  quality:
+    name: Code quality
     timeout-minutes: 30
     runs-on: ubuntu-latest
 
@@ -40,17 +48,39 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps
+  smoke:
+    name: Smoke tests
+    if: github.event_name == 'pull_request'
+    needs: quality
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    env:
+      API_TOKEN: ${{ secrets.API_TOKEN }}
 
-      - name: Run tests
-        run: npm test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run API and Chromium smoke tests
+        run: npm run test:smoke
 
       - name: Upload HTML report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-smoke-report
           path: playwright-report/
           retention-days: 30
 
@@ -58,6 +88,50 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
+          name: smoke-test-results
+          path: test-results/
+          retention-days: 30
+
+  full:
+    name: Full cross-browser suite
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: quality
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    env:
+      API_TOKEN: ${{ secrets.API_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps
+
+      - name: Run full test suite
+        run: npm run test:full
+
+      - name: Upload HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-full-report
+          path: playwright-report/
+          retention-days: 30
+
+      - name: Upload test results and failure evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-test-results
           path: test-results/
           retention-days: 30
