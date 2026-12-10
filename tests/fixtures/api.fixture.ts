@@ -1,9 +1,8 @@
+import { test as base, type APIRequestContext } from '@playwright/test';
 import {
-  request,
-  test as base,
-  type APIRequestContext,
-} from '@playwright/test';
-import { getFileScopedApiToken } from './api-auth';
+  createAuthenticatedApiContext,
+  getFileScopedApiToken,
+} from './api-auth';
 import { runApiCleanups } from './api-cleanup';
 
 type Fixtures = {
@@ -22,12 +21,7 @@ export const test = base.extend<Fixtures>({
     }
     const token = await getFileScopedApiToken(testInfo.file, baseURL);
 
-    const apiContext = await request.newContext({
-      baseURL,
-      extraHTTPHeaders: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
+    const apiContext = await createAuthenticatedApiContext(baseURL, token);
 
     try {
       await use(apiContext);

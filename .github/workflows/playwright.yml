@@ -24,6 +24,7 @@ env:
   API_AUTH_USERNAME_FIELD: ${{ vars.API_AUTH_USERNAME_FIELD }}
   API_AUTH_PASSWORD_FIELD: ${{ vars.API_AUTH_PASSWORD_FIELD }}
   API_AUTH_TOKEN_RESPONSE_PATH: ${{ vars.API_AUTH_TOKEN_RESPONSE_PATH }}
+  CI_WORKERS: ${{ vars.CI_WORKERS }}
   UI_AUTH_ENABLED: ${{ vars.UI_AUTH_ENABLED }}
   UI_LOGIN_PATH: ${{ vars.UI_LOGIN_PATH }}
   UI_USERNAME_LABEL: ${{ vars.UI_USERNAME_LABEL }}
@@ -39,10 +40,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -72,10 +73,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -89,13 +90,22 @@ jobs:
       - name: Run API and Chromium smoke tests
         id: smoke-tests
         env:
+          IS_FORK_PR: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+          UI_AUTH_ENABLED: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.UI_AUTH_ENABLED || 'false' }}
           UI_USERNAME: ${{ secrets.UI_USERNAME }}
           UI_PASSWORD: ${{ secrets.UI_PASSWORD }}
-        run: npm run test:smoke
+          API_USERNAME: ${{ secrets.API_USERNAME }}
+          API_PASSWORD: ${{ secrets.API_PASSWORD }}
+        run: |
+          if [ "$IS_FORK_PR" = "true" ]; then
+            npm run test:smoke -- --grep-invert @authenticated
+          else
+            npm run test:smoke
+          fi
 
       - name: Publish JUnit results
         if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && steps.smoke-tests.outcome != 'skipped' }}
-        uses: dorny/test-reporter@v2
+        uses: dorny/test-reporter@df6247429542221bc30d46a036ee47af1102c451 # v2
         with:
           name: Playwright smoke tests
           path: test-results/results.xml
@@ -104,7 +114,7 @@ jobs:
 
       - name: Upload HTML report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-smoke-report
           path: playwright-report/
@@ -112,7 +122,7 @@ jobs:
 
       - name: Upload test results and failure evidence
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: smoke-test-results
           path: test-results/
@@ -131,10 +141,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -150,11 +160,13 @@ jobs:
         env:
           UI_USERNAME: ${{ secrets.UI_USERNAME }}
           UI_PASSWORD: ${{ secrets.UI_PASSWORD }}
+          API_USERNAME: ${{ secrets.API_USERNAME }}
+          API_PASSWORD: ${{ secrets.API_PASSWORD }}
         run: npm test
 
       - name: Publish JUnit results
         if: ${{ !cancelled() && steps.full-tests.outcome != 'skipped' }}
-        uses: dorny/test-reporter@v2
+        uses: dorny/test-reporter@df6247429542221bc30d46a036ee47af1102c451 # v2
         with:
           name: Playwright full suite
           path: test-results/results.xml
@@ -163,7 +175,7 @@ jobs:
 
       - name: Upload HTML report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-full-report
           path: playwright-report/
@@ -171,7 +183,7 @@ jobs:
 
       - name: Upload test results and failure evidence
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: full-test-results
           path: test-results/

@@ -1,4 +1,4 @@
-import { request } from '@playwright/test';
+import { request, type APIRequestContext } from '@playwright/test';
 
 export type ApiAuthConfig = {
   path: string;
@@ -29,21 +29,33 @@ export function createFileScopedTokenProvider(
   };
 }
 
-function getApiAuthConfig(): ApiAuthConfig {
-  const username = process.env.UI_USERNAME;
-  const password = process.env.UI_PASSWORD;
+export function getApiAuthConfig(
+  environment: NodeJS.ProcessEnv = process.env,
+): ApiAuthConfig {
+  const apiUsername = environment.API_USERNAME;
+  const apiPassword = environment.API_PASSWORD;
+  const hasApiCredentials = Boolean(apiUsername || apiPassword);
+
+  if (hasApiCredentials && (!apiUsername || !apiPassword)) {
+    throw new Error(
+      'API_USERNAME and API_PASSWORD must both be set when using API-specific credentials.',
+    );
+  }
+
+  const username = hasApiCredentials ? apiUsername : environment.UI_USERNAME;
+  const password = hasApiCredentials ? apiPassword : environment.UI_PASSWORD;
   if (!username || !password) {
     throw new Error(
-      'Authenticated API tests require UI_USERNAME and UI_PASSWORD.',
+      'Authenticated API tests require UI_USERNAME/UI_PASSWORD or API_USERNAME/API_PASSWORD.',
     );
   }
 
   return {
-    path: process.env.API_AUTH_PATH || '/auth/login',
-    usernameField: process.env.API_AUTH_USERNAME_FIELD || 'username',
-    passwordField: process.env.API_AUTH_PASSWORD_FIELD || 'password',
+    path: environment.API_AUTH_PATH || '/auth/login',
+    usernameField: environment.API_AUTH_USERNAME_FIELD || 'username',
+    passwordField: environment.API_AUTH_PASSWORD_FIELD || 'password',
     tokenResponsePath:
-      process.env.API_AUTH_TOKEN_RESPONSE_PATH || 'access_token',
+      environment.API_AUTH_TOKEN_RESPONSE_PATH || 'access_token',
     username,
     password,
   };
@@ -87,6 +99,18 @@ export async function requestApiToken(
   } finally {
     await apiContext.dispose();
   }
+}
+
+export function createAuthenticatedApiContext(
+  baseURL: string,
+  token: string,
+): Promise<APIRequestContext> {
+  return request.newContext({
+    baseURL,
+    extraHTTPHeaders: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
 }
 
 export const getFileScopedApiToken = createFileScopedTokenProvider((baseURL) =>

@@ -4,6 +4,11 @@ import { env } from 'node:process';
 import { uiAuthStatePath } from './tests/fixtures/ui-auth-state';
 
 const isCI = Boolean(env.CI);
+const ciWorkers = Number(env.CI_WORKERS || 2);
+if (isCI && (!Number.isSafeInteger(ciWorkers) || ciWorkers < 1)) {
+  throw new Error('CI_WORKERS must be a positive whole number.');
+}
+
 const targetEnvironment = env.TARGET_ENV || 'development';
 const environmentBaseURLs: Record<string, string | undefined> = {
   development: env.BASE_URL_DEVELOPMENT || 'https://playwright.dev',
@@ -36,8 +41,9 @@ export default defineConfig({
 
   fullyParallel: true,
   forbidOnly: isCI,
+  failOnFlakyTests: isCI,
   retries: isCI ? 2 : 0,
-  workers: isCI ? 1 : undefined,
+  workers: isCI ? ciWorkers : undefined,
 
   timeout: 30000,
 
