@@ -13,19 +13,23 @@ permissions:
   contents: read
 
 env:
-  TARGET_ENV: ${{ vars.TARGET_ENV || 'development' }}
+  TARGET_ENV: ${{ vars.TARGET_ENV }}
   BASE_URL: ${{ vars.BASE_URL }}
-  BASE_URL_DEVELOPMENT: ${{ vars.BASE_URL_DEVELOPMENT || 'https://playwright.dev' }}
+  BASE_URL_DEVELOPMENT: ${{ vars.BASE_URL_DEVELOPMENT }}
   BASE_URL_QA: ${{ vars.BASE_URL_QA }}
   BASE_URL_STAGING: ${{ vars.BASE_URL_STAGING }}
   BASE_URL_PRODUCTION: ${{ vars.BASE_URL_PRODUCTION }}
   API_BASE_URL: ${{ vars.API_BASE_URL }}
-  UI_AUTH_ENABLED: ${{ vars.UI_AUTH_ENABLED || 'false' }}
-  UI_LOGIN_PATH: ${{ vars.UI_LOGIN_PATH || '/login' }}
-  UI_USERNAME_LABEL: ${{ vars.UI_USERNAME_LABEL || 'Username' }}
-  UI_PASSWORD_LABEL: ${{ vars.UI_PASSWORD_LABEL || 'Password' }}
-  UI_LOGIN_BUTTON: ${{ vars.UI_LOGIN_BUTTON || 'Sign in' }}
-  UI_AUTH_SUCCESS_URL: ${{ vars.UI_AUTH_SUCCESS_URL || '**/dashboard' }}
+  API_AUTH_PATH: ${{ vars.API_AUTH_PATH }}
+  API_AUTH_USERNAME_FIELD: ${{ vars.API_AUTH_USERNAME_FIELD }}
+  API_AUTH_PASSWORD_FIELD: ${{ vars.API_AUTH_PASSWORD_FIELD }}
+  API_AUTH_TOKEN_RESPONSE_PATH: ${{ vars.API_AUTH_TOKEN_RESPONSE_PATH }}
+  UI_AUTH_ENABLED: ${{ vars.UI_AUTH_ENABLED }}
+  UI_LOGIN_PATH: ${{ vars.UI_LOGIN_PATH }}
+  UI_USERNAME_LABEL: ${{ vars.UI_USERNAME_LABEL }}
+  UI_PASSWORD_LABEL: ${{ vars.UI_PASSWORD_LABEL }}
+  UI_LOGIN_BUTTON: ${{ vars.UI_LOGIN_BUTTON }}
+  UI_AUTH_SUCCESS_URL: ${{ vars.UI_AUTH_SUCCESS_URL }}
 
 jobs:
   quality:
@@ -85,7 +89,6 @@ jobs:
       - name: Run API and Chromium smoke tests
         id: smoke-tests
         env:
-          API_TOKEN: ${{ secrets.API_TOKEN }}
           UI_USERNAME: ${{ secrets.UI_USERNAME }}
           UI_PASSWORD: ${{ secrets.UI_PASSWORD }}
         run: npm run test:smoke
@@ -145,10 +148,9 @@ jobs:
       - name: Run full test suite
         id: full-tests
         env:
-          API_TOKEN: ${{ secrets.API_TOKEN }}
           UI_USERNAME: ${{ secrets.UI_USERNAME }}
           UI_PASSWORD: ${{ secrets.UI_PASSWORD }}
-        run: npm run test:full
+        run: npm test
 
       - name: Publish JUnit results
         if: ${{ !cancelled() && steps.full-tests.outcome != 'skipped' }}

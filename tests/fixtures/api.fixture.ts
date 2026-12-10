@@ -3,7 +3,7 @@ import {
   test as base,
   type APIRequestContext,
 } from '@playwright/test';
-import { env } from 'node:process';
+import { getFileScopedApiToken } from './api-auth';
 import { runApiCleanups } from './api-cleanup';
 
 type Fixtures = {
@@ -14,13 +14,13 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
-  authenticatedRequest: async ({ baseURL }, use) => {
-    const token = env.API_TOKEN;
-    if (!token) {
+  authenticatedRequest: async ({ baseURL }, use, testInfo) => {
+    if (!baseURL) {
       throw new Error(
-        'API_TOKEN is required when using authenticatedRequest. Set it in .env or your CI secret store.',
+        'An API base URL is required to authenticate API requests.',
       );
     }
+    const token = await getFileScopedApiToken(testInfo.file, baseURL);
 
     const apiContext = await request.newContext({
       baseURL,

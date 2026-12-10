@@ -84,19 +84,31 @@ repository variables, and add `UI_USERNAME` and `UI_PASSWORD` as repository
 secrets. Forked pull requests do not receive these secrets, so authenticated
 tests need a trusted CI run with secret access.
 
-`API_TOKEN` is only required when a test uses `authenticatedRequest` or
-`registerApiCleanup` from the API fixture. `registerApiCleanup` depends on the
-authenticated request fixture to keep the request context alive during cleanup.
-Set the token in your ignored local `.env`, or store it as a GitHub Actions
-secret named `API_TOKEN`. Never put credentials in `.env.example` or commit
-them.
+Authenticated API tests use the same `UI_USERNAME` and `UI_PASSWORD` credentials
+to request a bearer token. Configure the API login endpoint and response format
+if they differ from the defaults:
+
+```dotenv
+API_AUTH_PATH=/auth/login
+API_AUTH_USERNAME_FIELD=username
+API_AUTH_PASSWORD_FIELD=password
+API_AUTH_TOKEN_RESPONSE_PATH=access_token
+```
+
+The default login request posts `{ "username": "...", "password": "..." }` to
+`API_AUTH_PATH` and reads `access_token` from the JSON response. The response
+path supports dot notation, such as `data.accessToken`. Store real credentials
+in your ignored local `.env` or as GitHub Actions secrets named `UI_USERNAME`
+and `UI_PASSWORD`; never commit them. The bearer token is held in memory and
+cached separately for each API spec file. It is not written to disk. UI login
+and API token exchange are independent: API tests can use these credentials
+even when `UI_AUTH_ENABLED` is false.
 
 ## Running tests
 
 ```sh
 npm test                 # Run API tests and UI tests in all three browsers
 npm run test:smoke       # Run @smoke API and Chromium tests
-npm run test:full        # Run the complete cross-browser suite
 npm run test:chromium    # Run only in Chromium
 npm run test:firefox     # Run only in Firefox
 npm run test:webkit      # Run only in WebKit
@@ -149,9 +161,10 @@ Replace `/api/health` and the expected response with the target application's
 actual API contract.
 
 For authenticated API tests, import `test` and `expect` from
-`../fixtures/api.fixture` and use the `authenticatedRequest` fixture. It sends
-`API_TOKEN` as a Bearer token. Use the built-in `request` fixture for APIs that
-do not require authentication.
+`../fixtures/api.fixture` and use the `authenticatedRequest` fixture. It
+exchanges the configured credentials for a bearer token and reuses that token
+for tests in the same spec file. Use the built-in `request` fixture for APIs
+that do not require authentication.
 
 ## Quality checks and reports
 
@@ -168,11 +181,13 @@ Pull requests targeting `main` run code quality checks and the small API/Chromiu
 smoke set. Pushes to `main` and manual workflow dispatch run the full
 Chromium/Firefox/WebKit suite. Configure optional GitHub repository variables
 named `TARGET_ENV`, `BASE_URL`, `BASE_URL_<ENVIRONMENT>`, and `API_BASE_URL` to
-select the target. For UI login, use the `UI_AUTH_ENABLED`, `UI_AUTH_SUCCESS_URL`,
-and `UI_LOGIN_*` repository variables and `UI_USERNAME` / `UI_PASSWORD` secrets.
-Unset URL variables use the development default or API fallback. JUnit results are
-published as workflow check annotations as well as uploaded with the HTML
-report and failure evidence.
+select the target. Configure API login using the `API_AUTH_*` repository
+variables. For UI login, use the `UI_AUTH_ENABLED`, `UI_AUTH_SUCCESS_URL`, and
+`UI_LOGIN_*` repository variables and `UI_USERNAME` / `UI_PASSWORD` secrets.
+Those same credentials are used by authenticated API specs. Unset URL variables
+use the development default or API fallback. JUnit results are published as
+workflow check annotations as well as uploaded with the HTML report and failure
+evidence.
 JUnit check annotations are skipped for pull requests from forks because those
 workflows do not receive a write-enabled token; the XML remains in the uploaded
 test-results artifact.
@@ -194,9 +209,10 @@ request details, so review them before sharing.
   `development`, `qa`, `staging`, or `production`, and that its matching
   `BASE_URL_<ENVIRONMENT>` is set. `BASE_URL` can override it for one run.
   `API_BASE_URL` is optional and falls back to the selected UI base URL.
-- **`API_TOKEN` required:** set it in your ignored local `.env` or as a GitHub
-  Actions secret. Tests using `registerApiCleanup` need it too because that
-  fixture keeps the authenticated API context alive while cleanup runs.
+- **API authentication fails:** confirm `UI_USERNAME` and `UI_PASSWORD` are set,
+  then match `API_AUTH_PATH`, `API_AUTH_USERNAME_FIELD`,
+  `API_AUTH_PASSWORD_FIELD`, and `API_AUTH_TOKEN_RESPONSE_PATH` to the API's
+  login contract. The API login endpoint must return a JSON bearer token.
 - **UI authentication fails:** confirm `UI_AUTH_ENABLED=true`, provide the
   username and password, and match `UI_LOGIN_PATH`, the accessible field
   labels, submit button name, and `UI_AUTH_SUCCESS_URL` to the application.
@@ -215,9 +231,10 @@ request details, so review them before sharing.
 - For UI authentication, enable `UI_AUTH_ENABLED` to run the shared login
   setup. UI specs automatically use the saved state; they do not need to
   repeat login code in each file.
-- Use `tests/fixtures/api.fixture.ts` for optional Bearer-token authentication
-  and cleanup registration in authenticated API specs. Both
-  `authenticatedRequest` and `registerApiCleanup` require `API_TOKEN`. Register
+- Use `tests/fixtures/api.fixture.ts` for optional credential-based bearer-token
+  authentication and cleanup registration in authenticated API specs.
+  `authenticatedRequest` obtains and caches a token in memory for that spec
+  file; `registerApiCleanup` uses the same authenticated request context. Register
   cleanup immediately after extracting the created resource ID and before
   further assertions; callbacks run in reverse order after the test, and
   cleanup errors fail the test. For example:

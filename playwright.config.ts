@@ -79,6 +79,7 @@ export default defineConfig({
     {
       name: 'api',
       testMatch: '**/api/**/*.spec.ts',
+      fullyParallel: false,
       use: { baseURL: apiBaseURL },
     },
     ...(uiAuthEnabled

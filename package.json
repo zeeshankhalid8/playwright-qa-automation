@@ -10,7 +10,6 @@
     "setup:test": "npm run setup && npm test",
     "test": "playwright test",
     "test:smoke": "playwright test --project=api --project=chromium --grep @smoke",
-    "test:full": "playwright test",
     "test:headed": "playwright test --headed",
     "test:debug": "playwright test --debug",
     "test:ui": "playwright test --ui",
