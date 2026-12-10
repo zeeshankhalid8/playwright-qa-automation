@@ -56,6 +56,34 @@ The sample tests expect the Playwright documentation's title, “Get started”
 link, and Installation heading. If you point `BASE_URL` at another application,
 update those sample assertions to match that application's expected behavior.
 
+Web UI login is optional and disabled by default. To enable it, set
+`UI_AUTH_ENABLED=true`, configure the login page, accessible field labels,
+submit button, and successful post-login URL, then set `UI_USERNAME` and
+`UI_PASSWORD`. The values in `.env.example` are fake placeholders and will not
+log in to any real site.
+
+```dotenv
+UI_AUTH_ENABLED=true
+UI_LOGIN_PATH=/login
+UI_USERNAME_LABEL=Username
+UI_PASSWORD_LABEL=Password
+UI_LOGIN_BUTTON=Sign in
+UI_AUTH_SUCCESS_URL=**/dashboard
+UI_USERNAME=your-test-user
+UI_PASSWORD=your-test-password
+```
+
+The `auth-setup` project in `tests/auth/auth.setup.ts` signs in once, saves
+Playwright storage state to the ignored `playwright/.auth/user.json`, and makes
+that state available to all UI browser projects. This saves cookies and
+localStorage; it does not save sessionStorage. The default UI tests do not use
+login. Update the accessible labels and success URL pattern to match your app.
+
+For CI, set `UI_AUTH_ENABLED` and the non-secret login settings as GitHub
+repository variables, and add `UI_USERNAME` and `UI_PASSWORD` as repository
+secrets. Forked pull requests do not receive these secrets, so authenticated
+tests need a trusted CI run with secret access.
+
 `API_TOKEN` is only required when a test uses `authenticatedRequest` or
 `registerApiCleanup` from the API fixture. `registerApiCleanup` depends on the
 authenticated request fixture to keep the request context alive during cleanup.
@@ -140,9 +168,11 @@ Pull requests targeting `main` run code quality checks and the small API/Chromiu
 smoke set. Pushes to `main` and manual workflow dispatch run the full
 Chromium/Firefox/WebKit suite. Configure optional GitHub repository variables
 named `TARGET_ENV`, `BASE_URL`, `BASE_URL_<ENVIRONMENT>`, and `API_BASE_URL` to
-select the target; unset URL variables use the development default or API
-fallback. JUnit results are published as workflow check annotations as well as
-uploaded with the HTML report and failure evidence.
+select the target. For UI login, use the `UI_AUTH_ENABLED`, `UI_AUTH_SUCCESS_URL`,
+and `UI_LOGIN_*` repository variables and `UI_USERNAME` / `UI_PASSWORD` secrets.
+Unset URL variables use the development default or API fallback. JUnit results are
+published as workflow check annotations as well as uploaded with the HTML
+report and failure evidence.
 JUnit check annotations are skipped for pull requests from forks because those
 workflows do not receive a write-enabled token; the XML remains in the uploaded
 test-results artifact.
@@ -167,6 +197,10 @@ request details, so review them before sharing.
 - **`API_TOKEN` required:** set it in your ignored local `.env` or as a GitHub
   Actions secret. Tests using `registerApiCleanup` need it too because that
   fixture keeps the authenticated API context alive while cleanup runs.
+- **UI authentication fails:** confirm `UI_AUTH_ENABLED=true`, provide the
+  username and password, and match `UI_LOGIN_PATH`, the accessible field
+  labels, submit button name, and `UI_AUTH_SUCCESS_URL` to the application.
+  The sample credentials are fake placeholders.
 - **Test failure:** inspect the HTML report and trace in `playwright-report/`
   or download the workflow's test-results artifact.
 
@@ -178,6 +212,9 @@ request details, so review them before sharing.
 - The starter API spec is a connectivity smoke check against `GET /` at the
   configured `baseURL`; replace it with assertions for the target application's
   actual API endpoints as those become available.
+- For UI authentication, enable `UI_AUTH_ENABLED` to run the shared login
+  setup. UI specs automatically use the saved state; they do not need to
+  repeat login code in each file.
 - Use `tests/fixtures/api.fixture.ts` for optional Bearer-token authentication
   and cleanup registration in authenticated API specs. Both
   `authenticatedRequest` and `registerApiCleanup` require `API_TOKEN`. Register

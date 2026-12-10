@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { defineConfig, devices } from '@playwright/test';
 import { env } from 'node:process';
+import { uiAuthStatePath } from './tests/fixtures/ui-auth-state';
 
 const isCI = Boolean(env.CI);
 const targetEnvironment = env.TARGET_ENV || 'development';
@@ -19,6 +20,16 @@ if (!baseURL) {
 }
 
 const apiBaseURL = env.API_BASE_URL || baseURL;
+const uiAuthEnabled = env.UI_AUTH_ENABLED === 'true';
+
+if (
+  uiAuthEnabled &&
+  (!env.UI_USERNAME || !env.UI_PASSWORD || !env.UI_AUTH_SUCCESS_URL)
+) {
+  throw new Error(
+    'UI_AUTH_ENABLED=true requires UI_USERNAME, UI_PASSWORD, and UI_AUTH_SUCCESS_URL.',
+  );
+}
 
 export default defineConfig({
   testDir: './tests',
@@ -70,20 +81,44 @@ export default defineConfig({
       testMatch: '**/api/**/*.spec.ts',
       use: { baseURL: apiBaseURL },
     },
+    ...(uiAuthEnabled
+      ? [
+          {
+            name: 'auth-setup',
+            testMatch: '**/auth.setup.ts',
+            use: {
+              ...devices['Desktop Chrome'],
+              storageState: undefined,
+            },
+          },
+        ]
+      : []),
     {
       name: 'chromium',
       testMatch: '**/ui/**/*.spec.ts',
-      use: { ...devices['Desktop Chrome'] },
+      ...(uiAuthEnabled ? { dependencies: ['auth-setup'] } : {}),
+      use: {
+        ...devices['Desktop Chrome'],
+        ...(uiAuthEnabled ? { storageState: uiAuthStatePath } : {}),
+      },
     },
     {
       name: 'firefox',
       testMatch: '**/ui/**/*.spec.ts',
-      use: { ...devices['Desktop Firefox'] },
+      ...(uiAuthEnabled ? { dependencies: ['auth-setup'] } : {}),
+      use: {
+        ...devices['Desktop Firefox'],
+        ...(uiAuthEnabled ? { storageState: uiAuthStatePath } : {}),
+      },
     },
     {
       name: 'webkit',
       testMatch: '**/ui/**/*.spec.ts',
-      use: { ...devices['Desktop Safari'] },
+      ...(uiAuthEnabled ? { dependencies: ['auth-setup'] } : {}),
+      use: {
+        ...devices['Desktop Safari'],
+        ...(uiAuthEnabled ? { storageState: uiAuthStatePath } : {}),
+      },
     },
   ],
 });

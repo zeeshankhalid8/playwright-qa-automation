@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 
+// Set UI_AUTH_ENABLED=true to sign in once and reuse the saved browser session.
 test('homepage title includes Playwright', { tag: '@smoke' }, async ({
   page,
 }) => {
