@@ -1,22 +1,25 @@
 {
-  "name": "playwright-project",
+  "name": "playwright-test-automation",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Generic UI and API test automation framework powered by Playwright",
+  "private": true,
+  "author": "Zeeshan Khalid",
+  "type": "commonjs",
   "scripts": {
     "setup": "npm ci && playwright install",
     "test": "playwright test",
     "test:headed": "playwright test --headed",
     "test:debug": "playwright test --debug",
     "test:ui": "playwright test --ui",
-    "report": "playwright show-report"
-},
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
+    "test:chromium": "playwright test --project=chromium",
+    "test:firefox": "playwright test --project=firefox",
+    "test:webkit": "playwright test --project=webkit",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "@types/node": "^26.6.11"
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
   }
 }
