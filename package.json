@@ -17,6 +17,7 @@
     "test:firefox": "playwright test --project=firefox",
     "test:webkit": "playwright test --project=webkit",
     "report": "playwright show-report",
+    "api:generate": "node scripts/generate-api-client.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint .",
     "format": "biome format --write .",
@@ -28,6 +29,7 @@
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "dotenv": "^18.0.10",
+    "swagger-typescript-api": "13.15.0",
     "typescript": "^7.0.2"
   }
 }

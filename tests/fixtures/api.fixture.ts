@@ -6,6 +6,8 @@ import {
 import { runApiCleanups } from './api-cleanup';
 
 type Fixtures = {
+  apiBaseUrl: string;
+  apiToken: string;
   authenticatedRequest: APIRequestContext;
   registerApiCleanup: (
     cleanup: (api: APIRequestContext) => Promise<void>,
@@ -13,15 +15,20 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
-  authenticatedRequest: async ({ baseURL }, use, testInfo) => {
+  apiBaseUrl: async ({ baseURL }, use) => {
     if (!baseURL) {
-      throw new Error(
-        'An API base URL is required to authenticate API requests.',
-      );
+      throw new Error('An API base URL is required for API tests.');
     }
-    const token = await getFileScopedApiToken(testInfo.file, baseURL);
-
-    const apiContext = await createAuthenticatedApiContext(baseURL, token);
+    await use(baseURL);
+  },
+  apiToken: async ({ apiBaseUrl }, use, testInfo) => {
+    await use(await getFileScopedApiToken(testInfo.file, apiBaseUrl));
+  },
+  authenticatedRequest: async ({ apiBaseUrl, apiToken }, use) => {
+    const apiContext = await createAuthenticatedApiContext(
+      apiBaseUrl,
+      apiToken,
+    );
 
     try {
       await use(apiContext);

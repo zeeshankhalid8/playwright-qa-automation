@@ -51,6 +51,56 @@ authentication. For protected endpoints, import `test` and `expect` from
 `tests/fixtures/api.fixture.ts` and use its `authenticatedRequest` fixture.
 That fixture obtains a bearer token before making requests.
 
+### Generate a client from OpenAPI
+
+The project can generate a Fetch-based TypeScript API client and its request
+and response types from an OpenAPI 2.0 or 3.0 JSON/YAML document. Set
+`OPENAPI_SPEC_URL` in the ignored `.env` file to the document URL. The example
+value in `.env.example` is only a placeholder and must be replaced:
+
+```dotenv
+OPENAPI_SPEC_URL=https://api.example.test/openapi.json
+```
+
+Generate the client on demand:
+
+```sh
+npm run api:generate
+```
+
+The generated file is written to `tests/api/generated/Api.ts`. Generation is
+not part of `npm test` or `npm run check`; those commands do not need access to
+the OpenAPI document. Commit the generated file with the tests that use it, and
+regenerate it when the API schema changes. Treat the generated file as
+read-only. The schema URL must be accessible to the generator; authenticated
+schema downloads are not configured by this starter.
+
+Authenticated generated-client tests can use the `apiBaseUrl` and `apiToken`
+fixtures, which share the same environment selection and per-spec-file token
+cache as `authenticatedRequest`:
+
+```ts
+import { Api } from './generated/Api';
+import { expect, test } from '../fixtures/api.fixture';
+
+test('lists pets from the API', async ({ apiBaseUrl, apiToken }) => {
+  const api = new Api({
+    baseUrl: apiBaseUrl,
+    baseApiParams: {
+      headers: { Authorization: `Bearer ${apiToken}` },
+    },
+  });
+
+  const response = await api.pets.listPets();
+  expect(response.data).toBeDefined();
+});
+```
+
+The `pets.listPets` operation in this example is generated from a schema with
+the matching tag and `operationId`; generated operation names depend on the
+document. Public API operations can use the built-in `request` fixture without
+an API token.
+
 ### API sign-in and token handling
 
 The API login helper uses `UI_USERNAME` and `UI_PASSWORD` to send a JSON login
@@ -247,6 +297,7 @@ npm run test:smoke     # Run tagged API and Chromium smoke tests
 npm run test:headed    # Run with visible browser windows
 npm run test:debug     # Open Playwright Inspector
 npm run test:ui        # Open Playwright's interactive test UI
+npm run api:generate   # Generate API client/types from OPENAPI_SPEC_URL
 npm run report         # Open the latest HTML report
 npm run check          # Lint, formatting check, and TypeScript check
 ```

@@ -37,6 +37,8 @@ commit credentials or use real customer data.
 ## Tests and reports
 
 - Add UI tests under `tests/ui/` and API tests under `tests/api/`.
+- Generate a typed API client from an OpenAPI 2.0/3.0 document with
+  `npm run api:generate` after setting `OPENAPI_SPEC_URL` in `.env`.
 - Use `.spec.ts` filenames. Mark only fast, representative checks with
   `@smoke`.
 - `npm test` runs the full configured suite.
