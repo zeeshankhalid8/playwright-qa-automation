@@ -20,6 +20,7 @@ env:
   BASE_URL_STAGING: ${{ vars.BASE_URL_STAGING }}
   BASE_URL_PRODUCTION: ${{ vars.BASE_URL_PRODUCTION }}
   API_BASE_URL: ${{ vars.API_BASE_URL }}
+  API_BASE_URL_PRODUCTION: ${{ vars.API_BASE_URL_PRODUCTION }}
   API_AUTH_PATH: ${{ vars.API_AUTH_PATH }}
   API_AUTH_USERNAME_FIELD: ${{ vars.API_AUTH_USERNAME_FIELD }}
   API_AUTH_PASSWORD_FIELD: ${{ vars.API_AUTH_PASSWORD_FIELD }}
@@ -60,77 +61,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-  smoke:
-    name: Smoke tests
-    if: github.event_name == 'pull_request'
-    needs: quality
-    timeout-minutes: 20
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      checks: write
-      pull-requests: read
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Run API and Chromium smoke tests
-        id: smoke-tests
-        env:
-          IS_FORK_PR: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
-          UI_AUTH_ENABLED: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.UI_AUTH_ENABLED || 'false' }}
-          UI_USERNAME: ${{ secrets.UI_USERNAME }}
-          UI_PASSWORD: ${{ secrets.UI_PASSWORD }}
-          API_USERNAME: ${{ secrets.API_USERNAME }}
-          API_PASSWORD: ${{ secrets.API_PASSWORD }}
-        run: |
-          if [ "$IS_FORK_PR" = "true" ]; then
-            npm run test:smoke -- --grep-invert @authenticated
-          else
-            npm run test:smoke
-          fi
-
-      - name: Publish JUnit results
-        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && steps.smoke-tests.outcome != 'skipped' }}
-        uses: dorny/test-reporter@df6247429542221bc30d46a036ee47af1102c451 # v2
-        with:
-          name: Playwright smoke tests
-          path: test-results/results.xml
-          reporter: java-junit
-          fail-on-error: "true"
-
-      - name: Upload HTML report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: playwright-smoke-report
-          path: playwright-report/
-          retention-days: 7
-
-      - name: Upload test results and failure evidence
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: smoke-test-results
-          path: test-results/
-          retention-days: 7
-
   full:
     name: Full cross-browser suite
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: quality
     timeout-minutes: 30
     runs-on: ubuntu-latest
@@ -158,14 +91,22 @@ jobs:
       - name: Run full test suite
         id: full-tests
         env:
+          IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          UI_AUTH_ENABLED: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'false' || vars.UI_AUTH_ENABLED }}
           UI_USERNAME: ${{ secrets.UI_USERNAME }}
           UI_PASSWORD: ${{ secrets.UI_PASSWORD }}
           API_USERNAME: ${{ secrets.API_USERNAME }}
           API_PASSWORD: ${{ secrets.API_PASSWORD }}
-        run: npm test
+          ALLOW_PRODUCTION_TESTS: ${{ github.event_name == 'workflow_dispatch' && secrets.ALLOW_PRODUCTION_TESTS || '' }}
+        run: |
+          if [ "$IS_FORK_PR" = "true" ]; then
+            npm test -- --grep-invert @authenticated
+          else
+            npm test
+          fi
 
       - name: Publish JUnit results
-        if: ${{ !cancelled() && steps.full-tests.outcome != 'skipped' }}
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && steps.full-tests.outcome != 'skipped' }}
         uses: dorny/test-reporter@df6247429542221bc30d46a036ee47af1102c451 # v2
         with:
           name: Playwright full suite

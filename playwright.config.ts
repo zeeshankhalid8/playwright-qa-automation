@@ -24,7 +24,43 @@ if (!baseURL) {
   );
 }
 
-const apiBaseURL = env.API_BASE_URL || baseURL;
+const apiBaseURL =
+  env.API_BASE_URL ||
+  (targetEnvironment === 'production'
+    ? env.API_BASE_URL_PRODUCTION
+    : undefined) ||
+  baseURL;
+
+function getOrigin(value: string, settingName: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${settingName} must be a valid absolute URL.`);
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`${settingName} must use HTTP or HTTPS.`);
+  }
+  return url.origin;
+}
+
+const productionOrigins = new Set(
+  [env.BASE_URL_PRODUCTION, env.API_BASE_URL_PRODUCTION]
+    .filter((url): url is string => Boolean(url))
+    .map((url) => getOrigin(url, 'Production base URLs')),
+);
+const usesProductionOrigin = [baseURL, apiBaseURL].some((url) =>
+  productionOrigins.has(getOrigin(url, 'Selected base URLs')),
+);
+const isProductionTarget =
+  targetEnvironment === 'production' || usesProductionOrigin;
+
+if (isProductionTarget && env.ALLOW_PRODUCTION_TESTS !== 'true') {
+  throw new Error(
+    'Refusing to run tests against production. Set ALLOW_PRODUCTION_TESTS=true only for approved, non-destructive runs.',
+  );
+}
+
 const uiAuthEnabled = env.UI_AUTH_ENABLED === 'true';
 
 if (

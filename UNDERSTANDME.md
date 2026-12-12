@@ -51,12 +51,12 @@ authentication. For protected endpoints, import `test` and `expect` from
 `tests/fixtures/api.fixture.ts` and use its `authenticatedRequest` fixture.
 That fixture obtains a bearer token before making requests.
 
-### Generate a client from OpenAPI
+### Generate a client and validate responses with OpenAPI
 
-The project can generate a Fetch-based TypeScript API client and its request
-and response types from an OpenAPI 2.0 or 3.0 JSON/YAML document. Set
-`OPENAPI_SPEC_URL` in the ignored `.env` file to the document URL. The example
-value in `.env.example` is only a placeholder and must be replaced:
+The project can generate a Fetch-based TypeScript API client and validate API
+response bodies against schemas from an OpenAPI 2.0 or 3.0 JSON/YAML document.
+Set `OPENAPI_SPEC_URL` in the ignored `.env` file to the document URL. The
+example value in `.env.example` is only a placeholder and must be replaced:
 
 ```dotenv
 OPENAPI_SPEC_URL=https://api.example.test/openapi.json
@@ -68,12 +68,15 @@ Generate the client on demand:
 npm run api:generate
 ```
 
-The generated file is written to `tests/api/generated/Api.ts`. Generation is
-not part of `npm test` or `npm run check`; those commands do not need access to
-the OpenAPI document. Commit the generated file with the tests that use it, and
-regenerate it when the API schema changes. Treat the generated file as
-read-only. The schema URL must be accessible to the generator; authenticated
-schema downloads are not configured by this starter.
+The generated file is written to `tests/api/generated/Api.ts`. The generator
+checks the document version and rejects OpenAPI 3.1 because the selected client
+generator does not support it. Runtime response validation also rejects
+unsupported versions rather than silently accepting a mismatched schema.
+Generation is not part of `npm test` or `npm run check`; those commands do not
+need access to the OpenAPI document. Commit the generated file with the tests
+that use it, and regenerate it when the API schema changes. Treat the generated
+file as read-only. The schema URL must be accessible to the generator;
+authenticated schema downloads are not configured by this starter.
 
 Authenticated generated-client tests can use the `apiBaseUrl` and `apiToken`
 fixtures, which share the same environment selection and per-spec-file token
@@ -83,7 +86,11 @@ cache as `authenticatedRequest`:
 import { Api } from './generated/Api';
 import { expect, test } from '../fixtures/api.fixture';
 
-test('lists pets from the API', async ({ apiBaseUrl, apiToken }) => {
+test('lists pets from the API', async ({
+  apiBaseUrl,
+  apiToken,
+  validateApiResponse,
+}) => {
   const api = new Api({
     baseUrl: apiBaseUrl,
     baseApiParams: {
@@ -92,14 +99,24 @@ test('lists pets from the API', async ({ apiBaseUrl, apiToken }) => {
   });
 
   const response = await api.pets.listPets();
+  await validateApiResponse('listPets', {
+    status: response.status,
+    body: response.data,
+    contentType: response.headers.get('content-type') ?? undefined,
+  });
   expect(response.data).toBeDefined();
 });
 ```
 
 The `pets.listPets` operation in this example is generated from a schema with
 the matching tag and `operationId`; generated operation names depend on the
-document. Public API operations can use the built-in `request` fixture without
-an API token.
+document. `validateApiResponse` requires an operation's `operationId`, HTTP
+status, response body, and content type when the schema defines multiple
+response media types. It validates response schemas at runtime, including
+component references; compile-time TypeScript types alone do not validate live
+responses. Runtime validation requires OpenAPI `$ref` values to be local to
+the document; bundle external references before using the validator. Public API
+operations can use the built-in `request` fixture without an API token.
 
 ### API sign-in and token handling
 
@@ -121,12 +138,11 @@ The bearer token is cached in memory per API spec file. It is not written to a
 file. API token exchange works independently of `UI_AUTH_ENABLED`; that switch
 controls browser sign-in only.
 
-For CI smoke tests, tag tests that require authentication with
-`@authenticated`. If an authenticated test should also run in the smoke suite,
-give it both `@smoke` and `@authenticated` tags. Fork pull requests do not
-receive secrets, so their smoke run disables browser sign-in and excludes
-tests with the `@authenticated` tag. Trusted pull requests, pushes to `main`,
-and manual runs can use the configured secrets.
+Tag tests that require authentication with `@authenticated`. The full suite
+runs on pull requests, but fork pull requests do not receive secrets, so their
+run disables browser sign-in and excludes tests with that tag. Use both
+`@smoke` and `@authenticated` when an authenticated test should also be
+included in the locally invoked smoke suite.
 
 ### Test-data cleanup
 
@@ -228,7 +244,8 @@ configured. A missing selected URL produces an explicit configuration error.
 ## 6. Start API automation for an API
 
 1. Configure the API URL. Set `API_BASE_URL` if the API is on a different host
-   from the UI; otherwise the API project uses the selected UI `baseURL`.
+   from the UI; otherwise the API project uses the selected UI `baseURL`. For
+   production, `API_BASE_URL_PRODUCTION` is used when `API_BASE_URL` is unset.
 
 2. If the API requires login, provide `UI_USERNAME` and `UI_PASSWORD` in the
    ignored local `.env` file and configure `API_AUTH_PATH`,
@@ -271,16 +288,28 @@ and login options as repository variables.
 The workflow in `.github/workflows/playwright.yml`:
 
 - Runs Biome lint, formatting, and TypeScript checks.
-- Runs the tagged API and Chromium smoke tests for pull requests to `main`.
-- Runs the full test suite on pushes to `main` and manual workflow dispatch.
+- Runs the full cross-browser suite on pull requests to `main`, pushes to
+  `main`, and manual workflow dispatch.
 - Publishes JUnit results when permissions allow and uploads reports/failure
   evidence for 7 days.
 - Pins GitHub Actions to immutable commit SHAs.
 
-Forked pull requests do not receive repository secrets. Their smoke run turns
-off UI authentication and excludes tests tagged `@authenticated`; quality
-checks and public smoke tests still run. Tag an authenticated smoke test with
-both `@smoke` and `@authenticated` so it runs only where secrets are available.
+Forked pull requests do not receive repository secrets. Their full-suite run
+turns off UI authentication and excludes tests tagged `@authenticated`;
+quality checks and public tests still run. Tag an authenticated test with
+`@authenticated` so it runs only where secrets are available.
+
+Tests targeting `TARGET_ENV=production` are blocked unless
+`ALLOW_PRODUCTION_TESTS=true`. The guard also compares selected URL origins to
+the configured `BASE_URL_PRODUCTION` and `API_BASE_URL_PRODUCTION` values.
+Production runs are intended only for explicitly approved, non-destructive
+checks. In GitHub Actions, production opt-in is accepted only for manual
+workflow dispatch via the `ALLOW_PRODUCTION_TESTS` secret; pull requests and
+pushes cannot enable it. For an approved local run, set the flag explicitly:
+
+```sh
+ALLOW_PRODUCTION_TESTS=true TARGET_ENV=production npm test
+```
 
 CI retries failed tests twice and fails the run if a test only passes on retry.
 The default CI worker count is two. Set the optional `CI_WORKERS` repository
@@ -306,8 +335,8 @@ npm run check          # Lint, formatting check, and TypeScript check
 suite.
 
 Create files as `<feature>.spec.ts`. Add `{ tag: '@smoke' }` only to a small
-number of fast, representative checks; those are run on pull requests, while
-untagged checks remain part of the full suite.
+number of fast, representative checks for `npm run test:smoke`. The full suite
+includes both tagged and untagged tests.
 
 This starter deliberately has no page-object layer yet. Add page objects or
 additional shared fixtures when they reduce repeated code in real application

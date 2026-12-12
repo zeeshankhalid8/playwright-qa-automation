@@ -39,6 +39,8 @@ commit credentials or use real customer data.
 - Add UI tests under `tests/ui/` and API tests under `tests/api/`.
 - Generate a typed API client from an OpenAPI 2.0/3.0 document with
   `npm run api:generate` after setting `OPENAPI_SPEC_URL` in `.env`.
+- API tests can opt into runtime response-schema checks with the
+  `validateApiResponse` fixture.
 - Use `.spec.ts` filenames. Mark only fast, representative checks with
   `@smoke`.
 - `npm test` runs the full configured suite.
@@ -52,10 +54,10 @@ permissions allow and uploads reports and test artifacts for seven days.
 
 ## CI
 
-Pull requests to `main` run quality checks and smoke tests. Fork pull requests
-do not receive secrets: authenticated tests must be tagged `@authenticated`
-and are excluded from fork smoke runs. Pushes to `main` and manual workflow
-dispatch run the full suite.
+Pull requests to `main`, pushes to `main`, and manual workflow dispatch run
+quality checks and the full cross-browser suite. Fork pull requests do not
+receive secrets: authenticated tests must be tagged `@authenticated` and are
+excluded from fork runs.
 
 ## Full guide
 
