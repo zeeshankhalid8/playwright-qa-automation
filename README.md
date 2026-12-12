@@ -22,7 +22,8 @@ npm test
 Set `TARGET_ENV` to `development`, `qa`, `staging`, or `production`, then
 configure the matching `BASE_URL_<ENVIRONMENT>` value. `BASE_URL` overrides
 that selection for a one-off run. The API project uses `API_BASE_URL` when set;
-otherwise it uses the selected UI base URL.
+otherwise it uses `API_BASE_URL_PRODUCTION` for production or the selected UI
+base URL for other environments.
 
 ```dotenv
 TARGET_ENV=qa

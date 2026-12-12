@@ -111,12 +111,13 @@ test('lists pets from the API', async ({
 The `pets.listPets` operation in this example is generated from a schema with
 the matching tag and `operationId`; generated operation names depend on the
 document. `validateApiResponse` requires an operation's `operationId`, HTTP
-status, response body, and content type when the schema defines multiple
-response media types. It validates response schemas at runtime, including
-component references; compile-time TypeScript types alone do not validate live
-responses. Runtime validation requires OpenAPI `$ref` values to be local to
-the document; bundle external references before using the validator. Public API
-operations can use the built-in `request` fixture without an API token.
+status, and response body. Provide the response content type when the schema
+does not identify a single media type or `application/json`. It validates
+response schemas at runtime, including component references; compile-time
+TypeScript types alone do not validate live responses. Runtime validation
+requires OpenAPI `$ref` values to be local to the document; bundle external
+references before using the validator. Public API operations can use the
+built-in `request` fixture without an API token.
 
 ### API sign-in and token handling
 
